@@ -124,7 +124,23 @@ public void signupByAdmin(UserDto dto, UserProfileDto profile) {
 }
 
 
-
+@Transactional
+public String updateRole(Integer userId,String roleName) {
+	 User user = repo.findById(userId)
+	            .orElseThrow(() ->
+	                new RuntimeException("User not found with ID: " + userId)
+	            );
+	Role role= roleRepo.findByName(roleName);
+	Role oldRole=user.getRole();
+	  if (role == null) {
+	        throw new RuntimeException("Role not found: " + roleName);
+	    }
+	user.setRole(role);
+	
+	repo.save(user);
+	
+	return oldRole.getName();
+}
 
 @Transactional
 public void deleteUser(Integer userId) {
@@ -138,6 +154,8 @@ public void deleteUser(Integer userId) {
 
     repo.save(user);
 }
+
+
 
 public  void  BlockUser(Integer userId) {
 	 User user = repo.findById(userId)
@@ -187,6 +205,8 @@ public  void  unBlockUser(Integer userId) {
 	}
 	
 }
+
+
 	public long UserCountByStatus(String status) {
 		long count=repo.countByStatus(status);
 		return count;

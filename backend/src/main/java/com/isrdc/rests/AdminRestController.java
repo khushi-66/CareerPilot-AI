@@ -235,9 +235,6 @@ public ResponseEntity<?> unblockUser(@PathVariable Integer userId) {
     ));
 }
 
-
-
-
 @PostMapping("/delete-users")
 public ResponseEntity<?> bulkDeleteUsers(
         @RequestBody List<Integer> userIds) {
@@ -406,5 +403,29 @@ public ResponseEntity<?> updateUserPhone(
                 "message", "User phone updated successfully")
  );
 }
+
+@PutMapping("/update-role/{userId}")
+public ResponseEntity<?>updateRole(@PathVariable("userId") Integer userId,@RequestBody RoleDto dto){
+	  String oldRole=  adminServ.updateRole(userId, dto.getName());
+	 UserDto user=   userServ.findUserById(userId);
+	 notServ.createAdminNotification(
+			    "User Role Updated",
+			    user.getName() + "'s role has been changed from "
+			        + oldRole + " to " + dto.getName() + "."
+			);
+	
+	notServ.createNotification(
+		    user.getUserId(),
+		    "Your Role Has Been Updated",
+		    "Your account role has been changed from "
+		        + oldRole+ " to " + dto.getName() + "."
+		);
+	 return ResponseEntity.ok(Map.of(
+			"status","success",
+			"message","role updated successfully"
+			));
+}
+
+
 
 }

@@ -14,6 +14,12 @@ import { useAdmin } from "../components/AdminProvider";
 import "../css/ManageUsers.css";
 
 export default function ManageUsers() {
+  // Update Role
+const [showRoleModal, setShowRoleModal] = useState(false);
+const [selectedRoleUser, setSelectedRoleUser] = useState(null);
+const [selectedRole, setSelectedRole] = useState("");
+const [roles, setRoles] = useState([]);
+const [roleLoading, setRoleLoading] = useState(false);
 
     const { darkmode } = useContext(themeContext);
     const { fetchNotifications } = useAdmin();
@@ -54,6 +60,83 @@ export default function ManageUsers() {
         action: null
     });
 
+
+const handleOpenRoleModal = async (user) => {
+    setSelectedRoleUser(user);
+    setSelectedRole(user.role || "");
+    setShowRoleModal(true);
+
+    try {
+        setRoleLoading(true);
+
+        const response = await axiosInstance.get("/all-roles");
+
+        setRoles(response.data.roles || []);
+
+    } catch (error) {
+        console.error("Error fetching roles:", error);
+
+        setRoles([]);
+
+        setModal({
+            show: true,
+            title: "Error",
+            message: "Unable to fetch available roles.",
+            action: null
+        });
+
+        setShowRoleModal(false);
+
+    } finally {
+        setRoleLoading(false);
+    }
+};
+
+const handleUpdateRole = async () => {
+
+    if (!selectedRoleUser || !selectedRole) return;
+
+    if (selectedRole === selectedRoleUser.role) {
+        setShowRoleModal(false);
+        return;
+    }
+
+    try {
+        setRoleLoading(true);
+
+        const response = await axiosInstance.put(
+            `/update-role/${selectedRoleUser.userId}`,
+            { name: selectedRole }
+        );
+
+        setShowRoleModal(false);
+        setSelectedRoleUser(null);
+
+        setModal({
+            show: true,
+            title: "Success",
+            message: response.data.message,
+            action: null
+        });
+
+        await Promise.all([
+            fetchUsers(),
+            fetchNotifications()
+        ]);
+
+    } catch (error) {
+        setModal({
+            show: true,
+            title: "Update Failed",
+            message: error.response?.data?.message ||
+                "Unable to update user role.",
+            action: null
+        });
+
+    } finally {
+        setRoleLoading(false);
+    }
+};
     // ------------------------------------
     // VIEW USER PROFILE
     // ------------------------------------
@@ -944,7 +1027,14 @@ export default function ManageUsers() {
                                     {/* View Profile Button */}
 
                                     <div className="d-flex justify-content-end mt-3 pt-3 border-top">
-
+  <button
+        type="button"
+        className="btn btn-outline-warning btn-sm"
+        onClick={() => handleOpenRoleModal(user)}
+    >
+        <i className="bi bi-person-gear me-1"></i>
+        Update Role
+    </button>
                                         <button
                                             type="button"
                                             className="btn btn-outline-primary btn-sm"
@@ -1041,28 +1131,119 @@ export default function ManageUsers() {
 
             {/* Reusable Confirmation Modal */}
 
-            <Modal
-                show={modal.show}
-                title={modal.title}
-                message={modal.message}
-                type="confirm"
-                darkmode={darkmode}
-                confirmText={
-                    actionLoading
-                        ? "Please wait..."
-                        : modal.action === "DELETE"
-                            ? "Delete"
-                            : modal.action === "BLOCK"
-                                ? "Block"
-                                : modal.action === "UNBLOCK"
-                                    ? "Unblock"
-                                    : "Confirm"
-                }
-                cancelText="Cancel"
-                onClose={closeModal}
-                onConfirm={confirmAction}
-            />
+          {/* Reusable Confirmation Modal */}
 
+<Modal
+    show={modal.show}
+    title={modal.title}
+    message={modal.message}
+    type="confirm"
+    darkmode={darkmode}
+    confirmText={
+        actionLoading
+            ? "Please wait..."
+            : modal.action === "DELETE"
+                ? "Delete"
+                : modal.action === "BLOCK"
+                    ? "Block"
+                    : modal.action === "UNBLOCK"
+                        ? "Unblock"
+                        : "Confirm"
+    }
+    cancelText="Cancel"
+    onClose={closeModal}
+    onConfirm={modal.action ? confirmAction : null}
+    onOk={closeModal}
+/>
+
+
+{/* Update Role Modal */}
+
+{showRoleModal && selectedRoleUser && (
+    <div
+        className="modal show d-block"
+        tabIndex="-1"
+        style={{ backgroundColor: "rgba(0,0,0,0.5)" }}
+    >
+        <div className="modal-dialog modal-dialog-centered">
+            <div className={`modal-content ${darkmode ? "bg-dark text-light" : ""}`}>
+
+                <div className="modal-header">
+                    <h5 className="modal-title">
+                        <i className="bi bi-person-gear me-2"></i>
+                        Update User Role
+                    </h5>
+
+                    <button
+                        type="button"
+                        className="btn-close"
+                        onClick={() => setShowRoleModal(false)}
+                    ></button>
+                </div>
+
+                <div className="modal-body">
+
+                    <p>
+                        Update role for <strong>{selectedRoleUser.name}</strong>
+                    </p>
+
+                    <p className="mb-2">
+                        Current Role: <strong>{selectedRoleUser.role}</strong>
+                    </p>
+
+                    <label className="form-label">
+                        Select New Role
+                    </label>
+
+                    <select
+    className="form-select"
+    value={selectedRole}
+    onChange={(e) => setSelectedRole(e.target.value)}
+    disabled={roleLoading}
+>
+    <option value="">
+        {roleLoading ? "Loading roles..." : "Select Role"}
+    </option>
+
+    {roles.map((role) => (
+        <option key={role.id} value={role.name}>
+            {role.name}
+        </option>
+    ))}
+</select>
+
+                </div>
+
+                <div className="modal-footer">
+
+                    <button
+                        type="button"
+                        className="btn btn-secondary"
+                        onClick={() => setShowRoleModal(false)}
+                        disabled={roleLoading}
+                    >
+                        Cancel
+                    </button>
+
+                    <button
+                        type="button"
+                        className="btn btn-primary"
+                        onClick={handleUpdateRole}
+                        disabled={
+                            roleLoading ||
+                            !selectedRole ||
+                            selectedRole === selectedRoleUser.role
+                        }
+                    >
+                        {roleLoading ? "Updating..." : "Update Role"}
+                    </button>
+
+                </div>
+
+            </div>
+        </div>
+    </div>
+)}
         </div>
 
     );

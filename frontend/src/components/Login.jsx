@@ -119,6 +119,10 @@ const resp = await axios.post( "http://localhost:9090/signin",
                 }
             );
  console.log("Login response :  ", resp.data);
+ if(!resp.data.token || !resp.data.role){
+      navigate("/login", { replace: true });
+ }
+
           if (resp.data.status === "success") {
                resetSessionExpiredState();
                   if (resp.data.role === "USER") {
