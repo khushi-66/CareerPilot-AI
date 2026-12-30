@@ -6,6 +6,8 @@ import java.util.List;
 
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
 import com.isrdc.dtos.ActivityLogDto;
@@ -21,18 +23,24 @@ public class ActivityService {
 	private ActivityLogRepo repo;
 	@Autowired
 	private UserRepo userRepo;
-	public ArrayList<ActivityLogDto>  findAllActivitesByUser(Integer id) {
-		ArrayList<ActivityLogDto>activites=new ArrayList<>();
-		List<ActivityLog>act=repo.findAllByUserUserIdOrderByTimeDesc(id);
-		
-		for(int i=0;i<act.size();i++) {
-			ActivityLog a=act.get(i);
-			ActivityLogDto dto=new ActivityLogDto();
-			BeanUtils.copyProperties(a, dto);
-			activites.add(dto);
-		}
-		return activites;
-		
+	
+	
+	
+
+	public Page<ActivityLogDto> findAllActivitesByUser(
+	        Integer id,
+	        String action,
+	        String search,
+	        Pageable pageable) {
+
+	    Page<ActivityLog> activities =
+	            repo.findActivities(id, action, search, pageable);
+
+	    return activities.map(activity -> {
+	        ActivityLogDto dto = new ActivityLogDto();
+	        BeanUtils.copyProperties(activity, dto);
+	        return dto;
+	    });
 	}
 	
 	public void createActivity(Integer id,String description,String action) {

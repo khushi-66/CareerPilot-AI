@@ -1,6 +1,7 @@
 package com.isrdc.services;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -97,9 +98,6 @@ public void saveAndgenerate_Insights(Integer profileId) {
     );
     
 }
-
-
-
 
 @Transactional
 public AI_InsightsDto getAIInsightsResponse(  Integer id) {
@@ -414,6 +412,78 @@ public AI_InsightsDto fetchAIInsights(Integer profileId) {
 	 AI_InsightsDto dto=new AI_InsightsDto();
 	  BeanUtils.copyProperties(ai, dto);
 	  return dto;
+}
+
+
+public AIStatsDto getAIAnalytics() {
+	AIStatsDto dto=new AIStatsDto();
+	long successGenerations=repo.countByInsightsStatusIgnoreCase("GENERATED");
+	long failedGenerations=repo.countByInsightsStatusIgnoreCase("FAILED");
+	long totalGenerations=successGenerations + failedGenerations;
+	 double successRate = totalGenerations == 0
+             ? 0.0
+             : (successGenerations * 100.0) / totalGenerations;
+	  dto.setSuccessRate(Math.round(successRate * 100.0) / 100.0);
+	  dto.setFailedGenerations(failedGenerations);
+	 dto.setSuccessGenerations(successGenerations);
+	 dto.setTotalGenerations(totalGenerations);
+	return dto;
+}
+
+
+public List<MonthlyAIStatsDto> getMonthlyAIAnalytics() {
+
+    List<Object[]> results = repo.getMonthlyGenerationStats();
+
+    List<MonthlyAIStatsDto> dtos = new ArrayList<>();
+
+    for (int month = 1; month <= 12; month++) {
+
+        MonthlyAIStatsDto dto = new MonthlyAIStatsDto();
+
+        boolean found = false;
+
+        for (Object[] row : results) {
+
+            int dbMonth = ((Number) row[0]).intValue();
+
+            if (dbMonth == month) {
+
+                long success = ((Number) row[1]).longValue();
+                long failed = ((Number) row[2]).longValue();
+
+                long total = success + failed;
+
+                double successRate = total == 0
+                        ? 0.0
+                        : (success * 100.0) / total;
+
+                dto.setMonth(month);
+                dto.setSuccessGenerations(success);
+                dto.setFailedGenerations(failed);
+                dto.setTotalGenerations(total);
+                dto.setSuccessRate(
+                        Math.round(successRate * 100.0) / 100.0
+                );
+
+                found = true;
+                break;
+            }
+        }
+
+        if (!found) {
+
+            dto.setMonth(month);
+            dto.setSuccessGenerations(0L);
+            dto.setFailedGenerations(0L);
+            dto.setTotalGenerations(0L);
+            dto.setSuccessRate(0.0);
+        }
+
+        dtos.add(dto);
+    }
+
+    return dtos;
 }
 
 }

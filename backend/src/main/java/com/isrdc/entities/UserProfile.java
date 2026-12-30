@@ -97,14 +97,10 @@ public class UserProfile {
         String
     > skills;
 
-    // One-to-One relationship with AI Insights
-    @OneToMany(
-            mappedBy = "userProfile",
-            fetch = FetchType.LAZY,
-            cascade = CascadeType.ALL
-        )
-        private List<AI_Insights> aiInsights;
-
+ // UserProfile
+    @OneToMany(mappedBy = "userProfile", fetch = FetchType.LAZY,
+               cascade = CascadeType.ALL)
+    private List<AI_Insights> aiInsights;
 
    
 

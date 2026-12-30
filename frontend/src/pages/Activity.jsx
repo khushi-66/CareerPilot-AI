@@ -1,5 +1,6 @@
 
 
+
 import { useEffect, useState, useCallback } from "react";
 import axiosInstance from "../api/axiosInstance";
 import { useUser } from "../components/UserProvider";
@@ -10,16 +11,27 @@ export default function Activity() {
     const { user } = useUser();
     const { admin } = useAdmin();
 
+    const PAGE_SIZE = 5;
+
+    const [currentPage, setCurrentPage] = useState(0);
+    const [totalPages, setTotalPages] = useState(0);
+    const [totalElements, setTotalElements] = useState(0);
+
     const [activities, setActivities] = useState([]);
     const [loading, setLoading] = useState(false);
     const [errorMessage, setErrorMessage] = useState("");
+
+    // Search, Filter and Sorting states
+    const [searchText, setSearchText] = useState("");
+    const [search, setSearch] = useState("");
+    const [action, setAction] = useState("");
+    const [direction, setDirection] = useState("desc");
 
     // Identify logged-in account
     const isAdmin = admin?.role === "ADMIN";
 
     const account = isAdmin ? admin : user;
 
-    // Correct ID mapping for both User and Admin
     const accountId = isAdmin
         ? (admin?.id ?? admin?.adminId ?? admin?.userId)
         : (user?.id ?? user?.userId);
@@ -59,45 +71,70 @@ export default function Activity() {
         });
     };
 
+    // Search Debounce
+    useEffect(() => {
+
+        const timer = setTimeout(() => {
+            setSearch(searchText.trim());
+            setCurrentPage(0);
+        }, 400);
+
+        return () => clearTimeout(timer);
+
+    }, [searchText]);
+
+    // Reset page when account changes
+    useEffect(() => {
+        setCurrentPage(0);
+    }, [accountId]);
+
     // Fetch Activities
     const fetchActivity = useCallback(async () => {
 
         if (!accountId) {
             setActivities([]);
+            setTotalPages(0);
+            setTotalElements(0);
             setErrorMessage("");
             setLoading(false);
             return;
         }
 
-        setActivities([]);
         setErrorMessage("");
         setLoading(true);
 
         try {
 
             const response = await axiosInstance.get(
-                `/activities/${accountId}`
+                `/activities/${accountId}`,
+                {
+                    params: {
+                        page: currentPage,
+                        size: PAGE_SIZE,
+                        search: search,
+                        action: action,
+                        sortBy: "time",
+                        direction: direction
+                    }
+                }
             );
-        console.log("Activity fetch response:", response.data);
+
+            console.log("Activity fetch response:", response.data);
+
             if (
                 response.data.status === "success" ||
                 response.data.status === "successfull"
             ) {
 
-                const latestActivities =
-                    response.data.activities || [];
-
-                // Latest activity first
-                latestActivities.sort((a, b) => {
-                    return new Date(b.time).getTime() -
-                           new Date(a.time).getTime();
-                });
-
-                setActivities(latestActivities);
+                setActivities(response.data.activities || []);
+                setTotalPages(response.data.totalPages || 0);
+                setTotalElements(response.data.totalElements || 0);
 
             } else {
 
                 setActivities([]);
+                setTotalPages(0);
+                setTotalElements(0);
 
             }
 
@@ -106,6 +143,8 @@ export default function Activity() {
             console.error("Error fetching activity:", error);
 
             setActivities([]);
+            setTotalPages(0);
+            setTotalElements(0);
 
             setErrorMessage(
                 error.response?.data?.responseMsg ||
@@ -119,13 +158,11 @@ export default function Activity() {
 
         }
 
-    }, [accountId]);
+    }, [accountId, currentPage, search, action, direction]);
 
-    // Fetch when account changes
+    // Fetch whenever parameters change
     useEffect(() => {
-
         fetchActivity();
-
     }, [fetchActivity]);
 
     // Activity Icons
@@ -194,7 +231,7 @@ export default function Activity() {
                     <i className="bi bi-clock-history text-primary"></i>
 
                     <span className="small fw-semibold">
-                        {activities.length} Total Activities
+                        {totalElements} Total Activities
                     </span>
 
                 </div>
@@ -211,167 +248,285 @@ export default function Activity() {
 
             )}
 
-            {/* Loading */}
-            {loading ? (
+            {/* Activity Content */}
+            <div
+                className="card border-0 shadow-sm rounded-4"
+                style={{
+                    backgroundColor: "var(--bs-body-bg)"
+                }}
+            >
 
-                <div className="d-flex justify-content-center
-                    align-items-center py-5">
+                <div className="card-body p-3 p-md-4">
 
-                    <div className="spinner-border text-primary" role="status">
-                        <span className="visually-hidden">Loading...</span>
+                    {/* Section Heading */}
+                    <div className="d-flex align-items-center gap-2 mb-4">
+
+                        <i className="bi bi-list-check text-primary fs-5"></i>
+
+                        <h5 className="fw-bold mb-0">
+                            Recent Activity
+                        </h5>
+
                     </div>
 
-                </div>
+                    {/* Search, Filter and Sorting */}
+                    <div className="row g-3 mb-4">
 
-            ) : (
+                        {/* Search */}
+                        <div className="col-12 col-md-5">
 
-                /* Activity Content */
-                <div
-                    className="card border-0 shadow-sm rounded-4"
-                    style={{
-                        backgroundColor: "var(--bs-body-bg)"
-                    }}
-                >
+                            <div className="input-group">
 
-                    <div className="card-body p-3 p-md-4">
+                                <span className="input-group-text">
+                                    <i className="bi bi-search"></i>
+                                </span>
 
-                        <div className="d-flex align-items-center gap-2 mb-4">
+                                <input
+                                    type="text"
+                                    className="form-control"
+                                    placeholder="Search activities..."
+                                    value={searchText}
+                                    onChange={(e) =>
+                                        setSearchText(e.target.value)
+                                    }
+                                />
 
-                            <i className="bi bi-list-check text-primary fs-5"></i>
+                                {searchText && (
 
-                            <h5 className="fw-bold mb-0">
-                                Recent Activity
-                            </h5>
+                                    <button
+                                        className="btn btn-outline-secondary"
+                                        type="button"
+                                        onClick={() => setSearchText("")}
+                                    >
+                                        <i className="bi bi-x-lg"></i>
+                                    </button>
 
-                        </div>
-
-                        {activities.length === 0 ? (
-
-                            <div className="text-center py-5">
-
-                                <div
-                                    className="rounded-circle d-inline-flex
-                                    align-items-center justify-content-center mb-3"
-                                    style={{
-                                        width: "75px",
-                                        height: "75px",
-                                        backgroundColor: "var(--bs-tertiary-bg)"
-                                    }}
-                                >
-
-                                    <i className="bi bi-calendar2-check
-                                        text-primary fs-2"></i>
-
-                                </div>
-
-                                <h5 className="fw-bold">
-                                    No Activities Yet
-                                </h5>
-
-                                <p className="text-muted small mb-0">
-                                    Your account activity will appear here.
-                                </p>
+                                )}
 
                             </div>
 
-                        ) : (
+                        </div>
 
-                            <div className="position-relative">
+                        {/* Action Filter */}
+                        <div className="col-12 col-md-4">
 
-                                {activities.map((activity, index) => (
+                            <select
+                                className="form-select"
+                                value={action}
+                                onChange={(e) => {
+                                    setAction(e.target.value);
+                                    setCurrentPage(0);
+                                }}
+                            >
 
+                                <option value="">All Activities</option>
+                                <option value="LOGIN">Login</option>
+                                <option value="LOGOUT">Logout</option>
+                                <option value="PROFILE_UPDATE">Profile Update</option>
+                                <option value="PASSWORD_CHANGE">Password Change</option>
+
+                            </select>
+
+                        </div>
+
+                        {/* Sorting */}
+                        <div className="col-12 col-md-3">
+
+                            <select
+                                className="form-select"
+                                value={direction}
+                                onChange={(e) => {
+                                    setDirection(e.target.value);
+                                    setCurrentPage(0);
+                                }}
+                            >
+
+                                <option value="desc">Newest First</option>
+                                <option value="asc">Oldest First</option>
+
+                            </select>
+
+                        </div>
+
+                    </div>
+
+                    {/* Loading */}
+                    {loading ? (
+
+                        <div className="d-flex justify-content-center
+                            align-items-center py-5">
+
+                            <div className="spinner-border text-primary" role="status">
+                                <span className="visually-hidden">Loading...</span>
+                            </div>
+
+                        </div>
+
+                    ) : activities.length === 0 ? (
+
+                        /* Empty State */
+                        <div className="text-center py-5">
+
+                            <div
+                                className="rounded-circle d-inline-flex
+                                align-items-center justify-content-center mb-3"
+                                style={{
+                                    width: "75px",
+                                    height: "75px",
+                                    backgroundColor: "var(--bs-tertiary-bg)"
+                                }}
+                            >
+
+                                <i className="bi bi-calendar2-check
+                                    text-primary fs-2"></i>
+
+                            </div>
+
+                            <h5 className="fw-bold">
+                                No Activities Found
+                            </h5>
+
+                            <p className="text-muted small mb-0">
+                                {search || action
+                                    ? "Try changing your search or filter."
+                                    : "Your account activity will appear here."}
+                            </p>
+
+                        </div>
+
+                    ) : (
+
+                        /* Activity Timeline */
+                        <div className="position-relative">
+
+                            {activities.map((activity, index) => (
+
+                                <div
+                                    key={activity.logId || index}
+                                    className="d-flex gap-3 position-relative"
+                                    style={{ paddingBottom: "24px" }}
+                                >
+
+                                    {/* Timeline Icon */}
                                     <div
-                                        key={activity.logId || index}
-                                        className="d-flex gap-3 position-relative"
-                                        style={{ paddingBottom: "24px" }}
+                                        className="flex-shrink-0 position-relative"
+                                        style={{ zIndex: 1 }}
                                     >
 
-                                        {/* Timeline Icon */}
                                         <div
-                                            className="flex-shrink-0 position-relative"
-                                            style={{ zIndex: 1 }}
-                                        >
-
-                                            <div
-                                                className="rounded-circle d-flex
-                                                align-items-center justify-content-center"
-                                                style={{
-                                                    width: "43px",
-                                                    height: "43px",
-                                                    backgroundColor: "rgba(13,110,253,0.10)",
-                                                    color: "#0d6efd",
-                                                    border: "1px solid rgba(13,110,253,0.15)"
-                                                }}
-                                            >
-
-                                                <i className={`bi ${getActivityIcon(activity.action)} fs-5`}></i>
-
-                                            </div>
-
-                                        </div>
-
-                                        {/* Activity Card */}
-                                        <div
-                                            className="flex-grow-1 rounded-3 p-3"
+                                            className="rounded-circle d-flex
+                                            align-items-center justify-content-center"
                                             style={{
-                                                backgroundColor: "var(--bs-tertiary-bg)",
-                                                border: "1px solid var(--bs-border-color)",
-                                                transition: "all 0.2s ease"
+                                                width: "43px",
+                                                height: "43px",
+                                                backgroundColor: "rgba(13,110,253,0.10)",
+                                                color: "#0d6efd",
+                                                border: "1px solid rgba(13,110,253,0.15)"
                                             }}
                                         >
 
-                                            <div
-                                                className="d-flex flex-column
-                                                flex-md-row justify-content-between
-                                                gap-2 mb-2"
-                                            >
-
-                                                <h6 className="fw-bold mb-0">
-                                                    {activity.action}
-                                                </h6>
-
-                                                <span className="small text-muted flex-shrink-0">
-
-                                                    <i className="bi bi-clock me-1"></i>
-
-                                                    {formatTime(activity.time)}
-
-                                                </span>
-
-                                            </div>
-
-                                            <p
-                                                className="text-muted small mb-2"
-                                                style={{ lineHeight: "1.7" }}
-                                            >
-
-                                                {activity.description}
-
-                                            </p>
-
-                                            <div className="small text-secondary">
-
-                                                <i className="bi bi-calendar3 me-2"></i>
-
-                                                {formatDate(activity.time)}
-
-                                            </div>
+                                            <i className={`bi ${getActivityIcon(activity.action)} fs-5`}></i>
 
                                         </div>
 
                                     </div>
 
-                                ))}
+                                    {/* Activity Card */}
+                                    <div
+                                        className="flex-grow-1 rounded-3 p-3"
+                                        style={{
+                                            backgroundColor: "var(--bs-tertiary-bg)",
+                                            border: "1px solid var(--bs-border-color)",
+                                            transition: "all 0.2s ease"
+                                        }}
+                                    >
 
-                            </div>
+                                        <div
+                                            className="d-flex flex-column
+                                            flex-md-row justify-content-between
+                                            gap-2 mb-2"
+                                        >
 
-                        )}
+                                            <h6 className="fw-bold mb-0">
+                                                {activity.action}
+                                            </h6>
 
-                    </div>
+                                            <span className="small text-muted flex-shrink-0">
+
+                                                <i className="bi bi-clock me-1"></i>
+
+                                                {formatTime(activity.time)}
+
+                                            </span>
+
+                                        </div>
+
+                                        <p
+                                            className="text-muted small mb-2"
+                                            style={{ lineHeight: "1.7" }}
+                                        >
+
+                                            {activity.description}
+
+                                        </p>
+
+                                        <div className="small text-secondary">
+
+                                            <i className="bi bi-calendar3 me-2"></i>
+
+                                            {formatDate(activity.time)}
+
+                                        </div>
+
+                                    </div>
+
+                                </div>
+
+                            ))}
+
+                        </div>
+
+                    )}
+
+                    {/* Pagination */}
+                    {!loading && totalPages > 1 && (
+
+                        <div className="d-flex justify-content-between
+                            align-items-center mt-4">
+
+                            <button
+                                className="btn btn-outline-primary btn-sm"
+                                disabled={currentPage === 0}
+                                onClick={() =>
+                                    setCurrentPage(prev => prev - 1)
+                                }
+                            >
+                                <i className="bi bi-chevron-left me-1"></i>
+                                Previous
+                            </button>
+
+                            <span className="small text-muted">
+                                Page {currentPage + 1} of {totalPages}
+                            </span>
+
+                            <button
+                                className="btn btn-outline-primary btn-sm"
+                                disabled={currentPage >= totalPages - 1}
+                                onClick={() =>
+                                    setCurrentPage(prev => prev + 1)
+                                }
+                            >
+                                Next
+                                <i className="bi bi-chevron-right ms-1"></i>
+                            </button>
+
+                        </div>
+
+                    )}
 
                 </div>
 
-            )}
+            </div>
 
             {/* Footer */}
             <div className="text-center mt-3">
