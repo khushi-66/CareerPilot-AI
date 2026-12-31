@@ -1,6 +1,5 @@
 
-
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { useUser } from "../components/UserProvider";
 import { useAdmin } from "../components/AdminProvider";
 import { useLocation } from "react-router-dom";
@@ -18,7 +17,6 @@ export default function Notifications() {
     const context = isAdmin ? adminContext : userContext;
 
     const {
-        notifications = [],
         fetchNotifications,
         updateUnReadNotifications
     } = context;
@@ -27,9 +25,25 @@ export default function Notifications() {
         ? adminContext.admin
         : userContext.user;
 
-    // Support both User and Admin ID structures
     const recipientId = user?.id ?? user?.adminId ?? user?.userId;
 
+    const PAGE_SIZE = 5;
+
+    // Pagination and API data
+    const [notifications, setNotifications] = useState([]);
+    const [currentPage, setCurrentPage] = useState(0);
+    const [totalPages, setTotalPages] = useState(0);
+    const [totalElements, setTotalElements] = useState(0);
+
+    // Search, filter and sorting
+    const [searchText, setSearchText] = useState("");
+    const [search, setSearch] = useState("");
+    const [filter, setFilter] = useState("");
+    const [direction, setDirection] = useState("desc");
+
+    // Loading and unread count
+    const [pageLoading, setPageLoading] = useState(false);
+    const [unreadCount, setUnreadCount] = useState(0);
     const [loading, setLoading] = useState(false);
     const [updatingId, setUpdatingId] = useState(null);
     const [errorMessage, setErrorMessage] = useState("");
@@ -39,7 +53,77 @@ export default function Notifications() {
     const [deleting, setDeleting] = useState(false);
     const [showDeletedModal, setShowDeletedModal] = useState(false);
 
-    // Fetch notifications when recipient changes
+    // Fetch paginated notifications
+    const fetchPage = useCallback(async () => {
+
+        if (!recipientId) return;
+
+        try {
+
+            setPageLoading(true);
+            setErrorMessage("");
+
+            const resp = await axiosInstance.get(
+                `/get-all-notifications/${recipientId}`,
+                {
+                    params: {
+                        page: currentPage,
+                        size: PAGE_SIZE,
+                        search,
+                        filter,
+                        sortBy: "time",
+                        direction
+                    }
+                }
+            );
+
+            if (resp.data.status === "successfull") {
+
+                setNotifications(resp.data.notifications ?? []);
+
+                setTotalPages(resp.data.totalPages ?? 0);
+
+                setTotalElements(resp.data.totalElements ?? 0);
+
+                const count = resp.data.unReadNotifications ?? 0;
+
+                setUnreadCount(count);
+
+                updateUnReadNotifications(count);
+            }
+
+        } catch (error) {
+
+            console.error("Fetch notifications error:", error);
+
+            setErrorMessage(
+                error.response?.data?.responseMsg ||
+                error.response?.data?.message ||
+                "Unable to fetch notifications."
+            );
+
+        } finally {
+
+            setPageLoading(false);
+        }
+
+    }, [
+        recipientId,
+        currentPage,
+        search,
+        filter,
+        direction,
+        updateUnReadNotifications
+    ]);
+
+    // Fetch when page, search, filter or sorting changes
+    useEffect(() => {
+
+        fetchPage();
+
+    }, [fetchPage]);
+
+    // Initial provider refresh
     useEffect(() => {
 
         if (recipientId) {
@@ -48,17 +132,33 @@ export default function Notifications() {
 
     }, [recipientId, isAdmin]);
 
-    // Calculate unread notifications
-    const unreadCount = notifications.filter(
-        notification =>
-            notification.isRead?.toLowerCase() === "no"
-    ).length;
+    // Debounce search
+    useEffect(() => {
 
-    // Sort latest notifications first
-    const sortedNotifications = [...notifications].sort((a, b) => {
-        return new Date(b.time).getTime() -
-               new Date(a.time).getTime();
-    });
+        const timer = setTimeout(() => {
+
+            setSearch(searchText.trim());
+            setCurrentPage(0);
+
+        }, 400);
+
+        return () => clearTimeout(timer);
+
+    }, [searchText]);
+
+    // Reset page when filter changes
+    const handleFilterChange = (value) => {
+
+        setFilter(value);
+        setCurrentPage(0);
+    };
+
+    // Reset page when sorting changes
+    const handleSortChange = (value) => {
+
+        setDirection(value);
+        setCurrentPage(0);
+    };
 
     // Format date
     const formatDate = (dateTime) => {
@@ -93,12 +193,15 @@ export default function Notifications() {
         });
     };
 
-    // Fetch latest notifications after an action
+    // Refresh current page and provider data
     const reloadNotifications = async () => {
 
         if (!recipientId) return;
 
-        await fetchNotifications();
+        await Promise.all([
+            fetchPage(),
+            fetchNotifications()
+        ]);
     };
 
     // Mark all notifications as read
@@ -117,9 +220,10 @@ export default function Notifications() {
 
             if (resp.data.status === "successfull") {
 
-                updateUnReadNotifications(
-                    resp.data.unReadNotifications ?? 0
-                );
+                const count = resp.data.unReadNotifications ?? 0;
+
+                setUnreadCount(count);
+                updateUnReadNotifications(count);
 
                 await reloadNotifications();
             }
@@ -165,9 +269,10 @@ export default function Notifications() {
 
             if (resp.data.status === "successfull") {
 
-                updateUnReadNotifications(
-                    resp.data.unReadNotifications ?? 0
-                );
+                const count = resp.data.unReadNotifications ?? 0;
+
+                setUnreadCount(count);
+                updateUnReadNotifications(count);
 
                 await reloadNotifications();
             }
@@ -213,9 +318,10 @@ export default function Notifications() {
 
             if (resp.data.status === "successfull") {
 
-                updateUnReadNotifications(
-                    resp.data.unReadNotifications ?? 0
-                );
+                const count = resp.data.unReadNotifications ?? 0;
+
+                setUnreadCount(count);
+                updateUnReadNotifications(count);
 
                 setSelectedNotification(null);
 
@@ -284,6 +390,104 @@ export default function Notifications() {
 
             </div>
 
+            {/* Search, Filter and Sorting */}
+            <div className="card shadow-sm border-0 mb-4">
+
+                <div className="card-body">
+
+                    <div className="row g-3">
+
+                        {/* Search */}
+                        <div className="col-12 col-md-5">
+
+                            <label className="form-label fw-semibold small">
+                                Search Notifications
+                            </label>
+
+                            <div className="input-group">
+
+                                <span className="input-group-text bg-body">
+                                    <i className="bi bi-search"></i>
+                                </span>
+
+                                <input
+                                    type="text"
+                                    className="form-control"
+                                    placeholder="Search title or message..."
+                                    value={searchText}
+                                    onChange={(e) =>
+                                        setSearchText(e.target.value)
+                                    }
+                                />
+
+                                {searchText && (
+
+                                    <button
+                                        className="btn btn-outline-secondary"
+                                        type="button"
+                                        onClick={() => setSearchText("")}
+                                        title="Clear search"
+                                    >
+                                        <i className="bi bi-x-lg"></i>
+                                    </button>
+
+                                )}
+
+                            </div>
+
+                        </div>
+
+                        {/* Read status filter */}
+                        <div className="col-12 col-md-3">
+
+                            <label className="form-label fw-semibold small">
+                                Filter by Status
+                            </label>
+
+                            <select
+                                className="form-select"
+                                value={filter}
+                                onChange={(e) =>
+                                    handleFilterChange(e.target.value)
+                                }
+                            >
+
+                                <option value="">All Notifications</option>
+                                <option value="no">Unread</option>
+                                <option value="yes">Read</option>
+
+                            </select>
+
+                        </div>
+
+                        {/* Sorting */}
+                        <div className="col-12 col-md-4">
+
+                            <label className="form-label fw-semibold small">
+                                Sort By Date
+                            </label>
+
+                            <select
+                                className="form-select"
+                                value={direction}
+                                onChange={(e) =>
+                                    handleSortChange(e.target.value)
+                                }
+                            >
+
+                                <option value="desc">Newest First</option>
+                                <option value="asc">Oldest First</option>
+
+                            </select>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+            </div>
+
             {/* Error Message */}
             {errorMessage && !selectedNotification && (
 
@@ -294,7 +498,19 @@ export default function Notifications() {
             )}
 
             {/* Notifications List */}
-            {notifications.length === 0 ? (
+            {pageLoading ? (
+
+                <div className="text-center py-5">
+
+                    <div className="spinner-border text-primary"></div>
+
+                    <p className="text-muted mt-3 mb-0">
+                        Loading notifications...
+                    </p>
+
+                </div>
+
+            ) : notifications.length === 0 ? (
 
                 <div className="text-center py-5">
 
@@ -304,8 +520,12 @@ export default function Notifications() {
                     />
 
                     <h5 className="mt-3 text-muted">
-                        No Notifications Available
+                        No Notifications Found
                     </h5>
+
+                    <p className="text-muted small">
+                        Try changing your search or filter.
+                    </p>
 
                 </div>
 
@@ -315,7 +535,7 @@ export default function Notifications() {
 
                     <div className="col-12">
 
-                        {sortedNotifications.map((notification, index) => {
+                        {notifications.map((notification, index) => {
 
                             const isUnread =
                                 notification.isRead?.toLowerCase() === "no";
@@ -527,6 +747,60 @@ export default function Notifications() {
 
             )}
 
+            {/* Pagination */}
+            {!pageLoading && totalPages > 1 && (
+
+                <div className="d-flex flex-column flex-sm-row
+                    justify-content-between align-items-center gap-3 mt-4 mb-4">
+
+                    <small className="text-muted">
+
+                        Showing {currentPage * PAGE_SIZE + 1} -{" "}
+                        {Math.min((currentPage + 1) * PAGE_SIZE, totalElements)}{" "}
+                        of {totalElements} notifications
+
+                    </small>
+
+                    <div className="d-flex align-items-center gap-2">
+
+                        <button
+                            className="btn btn-outline-primary btn-sm"
+                            disabled={currentPage === 0}
+                            onClick={() =>
+                                setCurrentPage(prev => prev - 1)
+                            }
+                        >
+
+                            <i className="bi bi-chevron-left me-1"></i>
+                            Previous
+
+                        </button>
+
+                        <span className="small fw-semibold px-2">
+
+                            Page {currentPage + 1} of {totalPages}
+
+                        </span>
+
+                        <button
+                            className="btn btn-outline-primary btn-sm"
+                            disabled={currentPage >= totalPages - 1}
+                            onClick={() =>
+                                setCurrentPage(prev => prev + 1)
+                            }
+                        >
+
+                            Next
+                            <i className="bi bi-chevron-right ms-1"></i>
+
+                        </button>
+
+                    </div>
+
+                </div>
+
+            )}
+
             {/* Delete Confirmation Modal */}
             <Modal
                 show={!!selectedNotification}
@@ -562,4 +836,5 @@ export default function Notifications() {
         </div>
 
     );
+
 }

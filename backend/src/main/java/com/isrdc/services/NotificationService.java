@@ -7,6 +7,8 @@ import java.util.Optional;
 
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
 import com.isrdc.dtos.NotificationDto;
@@ -25,22 +27,23 @@ public class NotificationService {
 	@Autowired
 	private UserRepo userRepo;
 	
-	public  List<NotificationDto> fetchAllNotifications(Integer userid) {
-		List<Notification>notifications=repo.findAllByUserUserId(userid);
-		List<NotificationDto>notificationDtos=new ArrayList<NotificationDto>();
-		
-		for(int i=0;i<notifications.size();i++) {
-			Notification notification=notifications.get(i);
-			NotificationDto dto=new NotificationDto();
-			  dto.setNotificationId(notification.getNotificationId());
-		        dto.setTitle(notification.getTitle());
-		        dto.setMessage(notification.getMessage());
-		        dto.setIsRead(notification.getIsRead());
-		        dto.setTime((notification.getTime()));
-			notificationDtos.add(dto);
-		}
-		return notificationDtos;
-	}
+	public Page<NotificationDto> fetchNotifications(
+        Integer userId,
+        String filter,
+        String search,
+        Pageable pageable) {
+
+    Page<Notification> notifications =
+            repo.findNotifications(userId, filter, search, pageable);
+
+    return notifications.map(notification -> {
+        NotificationDto dto = new NotificationDto();
+
+        BeanUtils.copyProperties(notification, dto);
+
+        return dto;
+    });
+}
 	
 	public void createNotification(Integer id,String title,String msg) {
 		Optional<User> u=   userRepo.findById(id);

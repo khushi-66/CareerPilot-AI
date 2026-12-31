@@ -1,15 +1,20 @@
 package com.isrdc.rests;
 
-import java.util.List;
+
 import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.isrdc.dtos.NotificationDto;
@@ -23,17 +28,44 @@ public class NotificationRestController {
 	@Autowired
 	private NotificationService notServ;
 	
-	@GetMapping("/get-all-notifications/{userId}")
-	public ResponseEntity<?>getAllNotifications(@PathVariable("userId") Integer userId){
-		List<NotificationDto>notifications= notServ.fetchAllNotifications(userId);
-		long unReadNotificationCount=notServ.unReadNotificationCount(userId, "no");
-		return ResponseEntity.ok(Map.of(
-                "status", "successfull",
-                "responseMsg", "Your logout history saved...",
-                "notifications",notifications,
-                "unReadNotifications",unReadNotificationCount
-        ));
-	}
+@GetMapping("/get-all-notifications/{userId}")
+public ResponseEntity<?> getAllNotifications(
+
+        @PathVariable Integer userId,
+
+        @RequestParam(defaultValue = "0") int page,
+        @RequestParam(defaultValue = "5") int size,
+
+        @RequestParam(required = false) String search,
+        @RequestParam(required = false) String filter,
+
+        @RequestParam(defaultValue = "time") String sortBy,
+        @RequestParam(defaultValue = "desc") String direction) {
+
+    Sort sort = direction.equalsIgnoreCase("asc")
+            ? Sort.by(sortBy).ascending()
+            : Sort.by(sortBy).descending();
+
+    Pageable pageable = PageRequest.of(page, size, sort);
+
+    Page<NotificationDto> notifications =
+            notServ.fetchNotifications(userId, filter, search, pageable);
+
+    long unReadNotificationCount =
+            notServ.unReadNotificationCount(userId, "no");
+
+    return ResponseEntity.ok(Map.of(
+            "status", "successfull",
+            "notifications", notifications.getContent(),
+            "currentPage", notifications.getNumber(),
+            "totalPages", notifications.getTotalPages(),
+            "totalElements", notifications.getTotalElements(),
+            "pageSize", notifications.getSize(),
+            "hasNext", notifications.hasNext(),
+            "hasPrevious", notifications.hasPrevious(),
+            "unReadNotifications", unReadNotificationCount
+    ));
+}
 	
 	@PutMapping("/mark-all-read/{userId}")
 	public ResponseEntity<?>markAllNotificationsRead(@PathVariable("userId") Integer userId){
